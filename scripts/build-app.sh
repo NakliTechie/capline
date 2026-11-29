@@ -4,9 +4,10 @@
 # --install also replaces the copy in /Applications, so Spotlight and the
 # Dock open the fresh build rather than an older copy.
 #
-# This fork ships as "Hanger". Only the name people see changes: the bundle
-# ID, the data folder and the source keep "Tendedero", so settings carry over
-# and upstream merges stay clean.
+# This fork ships as "Hanger", with its own bundle ID, tech.nakli.Hanger.
+# The data folder and the source keep "Tendedero", so upstream merges stay
+# clean. Settings saved under upstream's ID, app.tendedero.Tendedero, are
+# copied across on the first launch (SettingsMigration.swift).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,6 +20,8 @@ for arg in "$@"; do
   esac
 done
 NAME="Hanger"
+BUNDLE_ID="tech.nakli.Hanger"
+OLD_BUNDLE_ID="app.tendedero.Tendedero"
 APP="build/$NAME.app"
 VERSION="1.5.0"
 
@@ -77,7 +80,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <dict>
   <key>CFBundleName</key><string>${NAME}</string>
   <key>CFBundleDisplayName</key><string>${NAME}</string>
-  <key>CFBundleIdentifier</key><string>app.tendedero.Tendedero</string>
+  <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
   <key>CFBundleExecutable</key><string>${NAME}</string>
   <key>CFBundleIconFile</key><string>Tendedero</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -124,21 +127,27 @@ echo "Built $APP"
 if [ "$INSTALL" = 1 ]; then
   DEST="/Applications/$NAME.app"
   LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-  running() { [ "$(osascript -e 'application id "app.tendedero.Tendedero" is running')" = true ]; }
+  # An ID that Launch Services no longer knows is an error here, not "false".
+  running() { [ "$(osascript -e "application id \"$1\" is running" 2>/dev/null)" = true ]; }
+  # A copy installed before the bundle ID changed runs under the old one.
   WAS_RUNNING=0
-  if running; then
-    WAS_RUNNING=1
-    osascript -e 'quit app id "app.tendedero.Tendedero"' >/dev/null || true
-    for _ in 1 2 3 4 5 6 7 8 9 10; do running || break; sleep 0.5; done
-    if running; then echo "$NAME did not quit; not installing" >&2; exit 1; fi
-  fi
+  for id in "$BUNDLE_ID" "$OLD_BUNDLE_ID"; do
+    if running "$id"; then
+      WAS_RUNNING=1
+      osascript -e "quit app id \"$id\"" >/dev/null || true
+      for _ in 1 2 3 4 5 6 7 8 9 10; do running "$id" || break; sleep 0.5; done
+      if running "$id"; then echo "$NAME ($id) did not quit; not installing" >&2; exit 1; fi
+    fi
+  done
   # A copy under the old name shares the bundle ID and would compete with it.
   if [ "$NAME" != Tendedero ] && [ -d /Applications/Tendedero.app ]; then
     "$LSREGISTER" -u /Applications/Tendedero.app 2>/dev/null || true
     rm -rf /Applications/Tendedero.app
   fi
   # Builds from before the rename are left in ./build under the old name.
-  for stale in "$APP" build/Tendedero.app; do "$LSREGISTER" -u "$stale" 2>/dev/null || true; done
+  # The copy being replaced may carry the old bundle ID; unregister it so
+  # Launch Services forgets that ID along with it.
+  for stale in "$DEST" "$APP" build/Tendedero.app; do "$LSREGISTER" -u "$stale" 2>/dev/null || true; done
   rm -rf "$DEST" build/Tendedero.app
   mv "$APP" "$DEST"
   "$LSREGISTER" -f "$DEST"

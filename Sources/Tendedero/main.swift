@@ -1,6 +1,8 @@
 import AppKit
 
 MainActor.assumeIsolated {
+    // Before the line reads its settings.
+    SettingsMigration.run()
     let app = NSApplication.shared
     let delegate = AppDelegate()
     app.delegate = delegate

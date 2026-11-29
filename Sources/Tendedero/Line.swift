@@ -4,7 +4,7 @@ import Combine
 import ImageIO
 import os
 
-let log = Logger(subsystem: "app.tendedero.Tendedero", category: "line")
+let log = Logger(subsystem: "tech.nakli.Hanger", category: "line")
 
 /// One screenshot hanging on the line.
 struct Pegged: Identifiable, Equatable {
@@ -65,7 +65,7 @@ final class Line: ObservableObject {
     /// grow the heap to well over a hundred megabytes that malloc then keeps.
     /// One after another the peak is a single bitmap, and the cards fill in
     /// just as the line settles.
-    private let decodeQueue = DispatchQueue(label: "app.tendedero.decode", qos: .userInitiated)
+    private let decodeQueue = DispatchQueue(label: "tech.nakli.Hanger.decode", qos: .userInitiated)
     /// Bumped every time the photos are let go, so a decode still running
     /// drops its result instead of putting a photo back after the fact.
     private var decodeGeneration = 0
