@@ -11,7 +11,10 @@ final class ScreenshotWatcher {
     /// Screen recordings carry no tag, so they are only picked up in
     /// Tendedero's own folder, where nothing else is saved.
     private let acceptsRecordings: Bool
-    private var known: Set<String>?
+    /// What the previous listing held, by path and by file identity. A file
+    /// is new only when neither is known: one with a known identity under a
+    /// new name was renamed, and its card follows it (`Line.prune`).
+    private var known: Known?
     private var source: DispatchSourceFileSystemObject?
     private var pending: DispatchWorkItem?
     /// A `start()` that is still waiting on the folder, off the main thread.
@@ -24,6 +27,32 @@ final class ScreenshotWatcher {
     private var stopped = false
     private let onNew: (URL) -> Void
     private let onChange: () -> Void
+
+    /// One file in a listing, with the identity read alongside it.
+    struct Entry {
+        let url: URL
+        let id: FileID?
+    }
+
+    struct Known {
+        var paths: Set<String> = []
+        var ids: Set<FileID> = []
+
+        init(_ entries: [Entry]) {
+            for entry in entries {
+                paths.insert(entry.url.path)
+                if let id = entry.id { ids.insert(id) }
+            }
+        }
+    }
+
+    /// The candidates that are new screenshots, in listing order: neither
+    /// their path nor their file identity was in the previous listing.
+    static func newFiles(_ candidates: [Entry], since known: Known) -> [URL] {
+        candidates.filter { entry in
+            !known.paths.contains(entry.url.path) && !(entry.id.map(known.ids.contains) ?? false)
+        }.map(\.url)
+    }
 
     private static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "tif", "tiff", "gif", "webp"]
 
@@ -131,26 +160,26 @@ final class ScreenshotWatcher {
         listing = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
-            let files = self.listFolder()
-            let settled = files.filter { self.creationDate($0) < self.launchDate }
-            let candidates = files.filter { self.isCandidate($0) }
+            let files = self.listFolder().map { Entry(url: $0, id: FileID($0)) }
+            let settled = files.filter { self.creationDate($0.url) < self.launchDate }
+            let candidates = files.filter { self.isCandidate($0.url) }
             DispatchQueue.main.async { self.adopt(files, settled, candidates) }
         }
     }
 
     /// Takes a finished listing, reports what is new, then runs the listing
     /// that was asked for while this one was in flight.
-    private func adopt(_ files: [URL], _ settled: [URL], _ candidates: [URL]) {
+    private func adopt(_ files: [Entry], _ settled: [Entry], _ candidates: [Entry]) {
         listing = false
         guard !stopped else { return }
         // The first listing adopts everything that was already there when the
         // app launched. Later ones compare against the previous listing.
         let first = known == nil
-        let base = known ?? Set(settled.map(\.path))
-        for url in candidates where !base.contains(url.path) {
+        let base = known ?? Known(settled)
+        for url in Self.newFiles(candidates, since: base) {
             onNew(url)
         }
-        known = Set(files.map(\.path))
+        known = Known(files)
         if !first { onChange() }
         if missed {
             missed = false

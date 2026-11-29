@@ -28,7 +28,7 @@ struct GrabArea: NSViewRepresentable {
         let id = item.id
         let line = line
         let isRecording = item.isRecording
-        view.url = item.url
+        view.urlProvider = { line.url(of: id) }
         view.dragImage = item.thumb
         view.imageProvider = { line.photo(id) }
         view.onClick = { line.copy(id) }
@@ -81,7 +81,8 @@ final class GrabView: NSView, NSDraggingSource {
     /// A photo's menu is open. It reaches past the line, so the line waits.
     static var isShowingMenu = false
 
-    var url: URL?
+    /// Read when a drag starts: the file may have been renamed since.
+    var urlProvider: () -> URL? = { nil }
     var dragImage: NSImage?
     /// Asked for the photo only when a drag starts without one in hand.
     var imageProvider: () -> NSImage? = { nil }
@@ -160,7 +161,7 @@ final class GrabView: NSView, NSDraggingSource {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let start = downPoint, !startedDrag, let url else { return }
+        guard let start = downPoint, !startedDrag, let url = urlProvider() else { return }
         let p = event.locationInWindow
         guard hypot(p.x - start.x, p.y - start.y) > 4, !didLongPress else { return }
         startedDrag = true

@@ -9,7 +9,12 @@ let log = Logger(subsystem: "app.tendedero.Tendedero", category: "line")
 /// One screenshot hanging on the line.
 struct Pegged: Identifiable, Equatable {
     let id = UUID()
-    let url: URL
+    /// Where the file is now. Another app may rename it in place, like a
+    /// launcher that names each screenshot; the card follows it.
+    var url: URL
+    /// Which file this is, read when the card is made. It is how a rename is
+    /// told apart from a new screenshot.
+    var fileID: FileID?
     /// The decoded photo. Only kept while the line is in view: a screenful of
     /// them is the line's biggest footprint, and away they are let go.
     var thumb: NSImage?
@@ -25,7 +30,7 @@ struct Pegged: Identifiable, Equatable {
     var isRecording: Bool { Tendedero.isRecording(url) }
 
     static func == (a: Pegged, b: Pegged) -> Bool {
-        a.id == b.id && a.falling == b.falling && a.flying == b.flying && a.thumb === b.thumb
+        a.id == b.id && a.url == b.url && a.falling == b.falling && a.flying == b.flying && a.thumb === b.thumb
             && a.thumbSize == b.thumbSize
     }
 }
@@ -117,6 +122,9 @@ final class Line: ObservableObject {
     }
 
     private let storeKey = "pegged"
+    /// Each card's file identity, in the same order as the paths, so a file
+    /// renamed while the app was not running still comes back.
+    private let storeIDsKey = "peggedFileIDs"
 
     init() {
         restore()
@@ -127,8 +135,16 @@ final class Line: ObservableObject {
 
     @discardableResult
     func hang(_ url: URL, quietly: Bool = false, flying: Bool = false) -> UUID? {
-        guard !items.contains(where: { $0.url == url && !$0.falling }),
-              var item = peg(url) else { return nil }
+        guard !items.contains(where: { $0.url == url && !$0.falling }) else { return nil }
+        // The same file under a new name is the card it already has, renamed.
+        if let fileID = FileID(url),
+           let i = items.firstIndex(where: { $0.fileID == fileID && !$0.falling }) {
+            log.notice("Renamed \(self.items[i].url.lastPathComponent, privacy: .public) to \(url.lastPathComponent, privacy: .public)")
+            items[i].url = url
+            save()
+            return nil
+        }
+        guard var item = peg(url) else { return nil }
         item.flying = flying
         items.append(item)
         if revealed, item.thumb == nil { decode(item.id, decodeGeneration) }
@@ -198,10 +214,29 @@ final class Line: ObservableObject {
     }
 
     /// Photos whose file was deleted or moved away fall off by themselves.
+    /// One renamed in its own folder stays, under its new name.
     func prune() {
-        for item in items where !item.falling && !FileManager.default.fileExists(atPath: item.url.path) {
-            drop(item.id, quietly: true)
+        var renamed = false
+        for item in items where !item.falling {
+            guard let now = locate(item.url, item.fileID) else {
+                drop(item.id, quietly: true)
+                continue
+            }
+            guard now.url != item.url || now.id != item.fileID,
+                  let i = items.firstIndex(where: { $0.id == item.id }) else { continue }
+            if now.url != item.url {
+                log.notice("Renamed \(item.url.lastPathComponent, privacy: .public) to \(now.url.lastPathComponent, privacy: .public)")
+                renamed = true
+            }
+            items[i].url = now.url
+            items[i].fileID = now.id
         }
+        if renamed { save() }
+    }
+
+    /// The file a card shows right now, for a drag that starts after a rename.
+    func url(of id: UUID) -> URL? {
+        items.first(where: { $0.id == id })?.url
     }
 
     // MARK: Actions on one photo
@@ -344,8 +379,10 @@ final class Line: ObservableObject {
 
     /// After editing, the photo on the line shows the new version.
     func reloadThumbnail(for url: URL) {
-        guard let item = items.first(where: { $0.url == url && !$0.falling }) else { return }
-        decode(item.id, decodeGeneration)
+        guard let i = items.firstIndex(where: { $0.url == url && !$0.falling }) else { return }
+        // Saved by writing a new file over the old one, so it is a new file.
+        items[i].fileID = FileID(url)
+        decode(items[i].id, decodeGeneration)
     }
 
     /// Quick Look on this photo, with the rest of the line a key press away.
@@ -433,8 +470,9 @@ final class Line: ObservableObject {
     // MARK: Persistence
 
     private func save() {
-        let paths = items.filter { !$0.falling }.map(\.url.path)
-        UserDefaults.standard.set(paths, forKey: storeKey)
+        let live = items.filter { !$0.falling }
+        UserDefaults.standard.set(live.map(\.url.path), forKey: storeKey)
+        UserDefaults.standard.set(live.map { $0.fileID?.stored ?? "" }, forKey: storeIDsKey)
     }
 
     /// Everything comes back as it was. This runs before the line knows its
@@ -442,9 +480,11 @@ final class Line: ObservableObject {
     /// `hang` would let photos fall off a wide screen's line at every launch.
     private func restore() {
         let paths = UserDefaults.standard.stringArray(forKey: storeKey) ?? []
-        for path in paths where FileManager.default.fileExists(atPath: path) {
-            let url = URL(fileURLWithPath: path)
-            guard !items.contains(where: { $0.url == url }), let item = peg(url) else { continue }
+        let ids = UserDefaults.standard.stringArray(forKey: storeIDsKey) ?? []
+        for (n, path) in paths.enumerated() {
+            let stored = n < ids.count ? FileID(stored: ids[n]) : nil
+            guard let now = locate(URL(fileURLWithPath: path), stored),
+                  !items.contains(where: { $0.url == now.url }), let item = peg(now.url) else { continue }
             items.append(item)
         }
     }
@@ -466,10 +506,10 @@ final class Line: ObservableObject {
         // it; otherwise it goes straight back.
         if isRecording(url) {
             guard let frame = makeThumbnail(url) else { return nil }
-            return Pegged(url: url, thumb: revealed ? frame : nil, thumbSize: frame.size)
+            return Pegged(url: url, fileID: FileID(url), thumb: revealed ? frame : nil, thumbSize: frame.size)
         }
         guard let size = thumbnailSize(url) else { return nil }
-        return Pegged(url: url, thumb: nil, thumbSize: size)
+        return Pegged(url: url, fileID: FileID(url), thumb: nil, thumbSize: size)
     }
 
     private func pngData(_ url: URL) -> Data? {
