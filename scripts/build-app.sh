@@ -75,6 +75,9 @@ for dir in Sources/Tendedero/Resources/*.lproj; do
   LANGUAGES="$LANGUAGES<string>$(basename "$dir" .lproj)</string>"
 done
 
+# The MIT licence asks for its notice in every copy, the App Store one included.
+cp LICENSE "$APP/Contents/Resources/LICENSE.txt"
+
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
