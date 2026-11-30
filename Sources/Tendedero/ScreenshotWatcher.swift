@@ -79,9 +79,13 @@ final class ScreenshotWatcher {
         let raw = (CFPreferencesCopyAppValue("location-screenshot" as CFString, domain) as? String)
             ?? (CFPreferencesCopyAppValue("location" as CFString, domain) as? String)
         if let raw, !raw.isEmpty {
-            let url = URL(fileURLWithPath: (raw as NSString).expandingTildeInPath, isDirectory: true)
+            // Inside the sandbox "~" would expand to the app's container.
+            let path = raw.hasPrefix("~/") ? FolderAccess.realHome.path + raw.dropFirst() : raw
+            let url = URL(fileURLWithPath: path, isDirectory: true)
+            // A folder not picked yet may be invisible to the sandbox, so it is
+            // kept, and asked for, unless it is plainly a file.
             var isDir: ObjCBool = false
-            if fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue { return url }
+            if !fm.fileExists(atPath: url.path, isDirectory: &isDir) || isDir.boolValue { return url }
         }
         return FolderAccess.realHome.appendingPathComponent("Desktop", isDirectory: true)
     }

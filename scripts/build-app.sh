@@ -23,7 +23,9 @@ NAME="Capline"
 BUNDLE_ID="tech.nakli.Capline"
 ENTITLEMENTS="scripts/Capline.entitlements"
 APP="build/$NAME.app"
-VERSION="1.5.0"
+VERSION="1.0.0"
+# Raise BUILD for every upload to App Store Connect; it refuses a repeat.
+BUILD="1"
 
 # Builds one architecture and prints the binary's path.
 # The Command Line Tools for macOS 27 ship an SDK whose SwiftUI needs a macro
@@ -85,10 +87,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIconFile</key><string>Tendedero</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>
-  <key>CFBundleVersion</key><string>6</string>
+  <key>CFBundleVersion</key><string>${BUILD}</string>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleLocalizations</key><array>${LANGUAGES}</array>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <!-- The app makes no network connections, so it uses no encryption to declare. -->
+  <key>ITSAppUsesNonExemptEncryption</key><false/>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <!-- The line is a small thing to keep in memory: malloc keeps its small

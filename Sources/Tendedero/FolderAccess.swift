@@ -63,7 +63,10 @@ enum FolderAccess {
         return true
     }
 
-    /// Keeps a folder picked in an Open panel, so its access survives a relaunch.
+    /// Keeps a folder picked in an Open panel, so its access survives a
+    /// relaunch. The panel's own URL is already open for this run and is not
+    /// started again: access is started once, on the URL the bookmark
+    /// resolves to, so every start has its matching stop in `forget`.
     static func remember(_ url: URL) {
         guard let data = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil,
                                                relativeTo: nil) else {
@@ -71,7 +74,7 @@ enum FolderAccess {
             return
         }
         bookmarks[key(url)] = data
-        if open[key(url)] == nil, url.startAccessingSecurityScopedResource() { open[key(url)] = url }
+        if open[key(url)] == nil { resume(url) }
     }
 
     /// Forgets a folder that is no longer watched.

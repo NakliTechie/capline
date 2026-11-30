@@ -253,13 +253,15 @@ final class Line: ObservableObject {
 
     func copy(_ id: UUID) {
         guard let item = items.first(where: { $0.id == id }) else { return }
-        let entry = NSPasteboardItem()
-        // A recording is copied as the file, which apps paste as the video.
-        if !item.isRecording, let png = pngData(item.url) { entry.setData(png, forType: .png) }
-        entry.setString(item.url.absoluteString, forType: .fileURL)
         let pb = NSPasteboard.general
         pb.clearContents()
-        pb.writeObjects([entry])
+        // Written as an NSURL, so a sandboxed app that pastes it may read the
+        // file; a plain URL string carries no access. A recording is copied as
+        // the file, which apps paste as the video; an image also as PNG data.
+        pb.writeObjects([item.url as NSURL])
+        if !item.isRecording, let png = pngData(item.url) {
+            pb.pasteboardItems?.first?.setData(png, forType: .png)
+        }
 
         copiedID = id
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
