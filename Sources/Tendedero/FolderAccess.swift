@@ -64,9 +64,9 @@ enum FolderAccess {
     }
 
     /// Keeps a folder picked in an Open panel, so its access survives a
-    /// relaunch. The panel's own URL is already open for this run and is not
-    /// started again: access is started once, on the URL the bookmark
-    /// resolves to, so every start has its matching stop in `forget`.
+    /// relaunch. macOS has already opened the panel's URL for this run, so it
+    /// is recorded as open without a second start; `forget` stops it once.
+    /// Later launches start access from the bookmark in `resume`.
     static func remember(_ url: URL) {
         guard let data = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil,
                                                relativeTo: nil) else {
@@ -74,7 +74,7 @@ enum FolderAccess {
             return
         }
         bookmarks[key(url)] = data
-        if open[key(url)] == nil { resume(url) }
+        if open[key(url)] == nil { open[key(url)] = url }
     }
 
     /// Forgets a folder that is no longer watched.
