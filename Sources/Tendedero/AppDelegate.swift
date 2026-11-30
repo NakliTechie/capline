@@ -756,17 +756,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
     }
 
-    /// The shirt fills in while copied images are hung, so it shows at a
+    /// The card fills in while copied images are hung, so it shows at a
     /// glance that the clipboard is being watched. It is dimmed while the
     /// line is empty, so resting in the menu bar and seeing nothing come down
     /// does not look broken. It always carries a count, a dimmed 0 included.
     private func updateStatusIcon() {
         let on = ClipboardWatcher.isEnabled
         let count = line.liveCount
-        let description = on ? L("Tendedero, hanging copied images") : "Tendedero"
+        let description = on ? L("Tendedero, hanging copied images") : appName
         let state = count == 0 ? L("The line is empty") : String(format: L("%d on the line"), count)
-        guard let symbol = NSImage(systemSymbolName: on ? "tshirt.fill" : "tshirt",
-                                   accessibilityDescription: "\(description), \(state)") else { return }
+        let symbol = StatusGlyph.image(filled: on)
+        symbol.accessibilityDescription = "\(description), \(state)"
         let image = Self.badged(symbol, count: count)
         image.isTemplate = true
         statusItem.button?.image = image
@@ -774,8 +774,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.button?.toolTip = "\(description)\n\(state)"
     }
 
-    /// The shirt with a small count in its lower right corner, cut out of
-    /// the shirt so it reads on top of it.
+    /// The glyph with a small count in its lower right corner, cut out of
+    /// the glyph so it reads on top of it.
     private static func badged(_ symbol: NSImage, count: Int) -> NSImage {
         let label = NSAttributedString(string: count > 9 ? "9+" : "\(count)", attributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: count > 9 ? 7 : 8, weight: .bold),
