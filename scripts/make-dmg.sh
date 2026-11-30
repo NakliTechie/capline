@@ -1,11 +1,11 @@
 #!/bin/bash
-# Builds Hanger.app and packs it into a disk image for releases.
+# Builds Capline.app and packs it into a disk image for releases.
 # Usage: scripts/make-dmg.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 scripts/build-app.sh release
-NAME="Hanger"
+NAME="Capline"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "build/$NAME.app/Contents/Info.plist")"
 DMG="build/$NAME-$VERSION.dmg"
 

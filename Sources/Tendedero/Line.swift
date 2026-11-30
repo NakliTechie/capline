@@ -4,7 +4,7 @@ import Combine
 import ImageIO
 import os
 
-let log = Logger(subsystem: "tech.nakli.Hanger", category: "line")
+let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "tech.nakli.Capline", category: "line")
 
 /// One screenshot hanging on the line.
 struct Pegged: Identifiable, Equatable {
@@ -65,7 +65,7 @@ final class Line: ObservableObject {
     /// grow the heap to well over a hundred megabytes that malloc then keeps.
     /// One after another the peak is a single bitmap, and the cards fill in
     /// just as the line settles.
-    private let decodeQueue = DispatchQueue(label: "tech.nakli.Hanger.decode", qos: .userInitiated)
+    private let decodeQueue = DispatchQueue(label: "tech.nakli.Capline.decode", qos: .userInitiated)
     /// Bumped every time the photos are let go, so a decode still running
     /// drops its result instead of putting a photo back after the fact.
     private var decodeGeneration = 0
@@ -343,7 +343,11 @@ final class Line: ObservableObject {
     /// Inbox mode: keep a screenshot by moving it to the Desktop.
     func saveToDesktop(_ id: UUID) {
         guard let item = items.first(where: { $0.id == id }) else { return }
-        let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
+        let desktop = FolderAccess.desktop
+        guard FolderAccess.ask(for: desktop, message: L("Allow access to the Desktop, so screenshots you keep can be saved there.")) else {
+            NSSound.beep()
+            return
+        }
         let target = uniqueURL(in: desktop, for: item.url.lastPathComponent)
         do {
             try FileManager.default.moveItem(at: item.url, to: target)

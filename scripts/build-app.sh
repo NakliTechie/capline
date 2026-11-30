@@ -1,13 +1,13 @@
 #!/bin/bash
-# Builds Hanger.app into ./build without needing Xcode.
+# Builds Capline.app into ./build without needing Xcode.
 # Usage: scripts/build-app.sh [debug|release] [--install]
 # --install also replaces the copy in /Applications, so Spotlight and the
 # Dock open the fresh build rather than an older copy.
 #
-# This fork ships as "Hanger", with its own bundle ID, tech.nakli.Hanger.
-# The data folder and the source keep "Tendedero", so upstream merges stay
-# clean. Settings saved under upstream's ID, app.tendedero.Tendedero, are
-# copied across on the first launch (SettingsMigration.swift).
+# This fork ships as "Capline", bundle ID tech.nakli.Capline, inside the App
+# Sandbox (scripts/Capline.entitlements) so the same build can go to the Mac
+# App Store. The source keeps "Tendedero", so upstream merges stay clean; the
+# menus take the name from CFBundleDisplayName (Localization.swift).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,9 +19,9 @@ for arg in "$@"; do
     *) CONFIG="$arg" ;;
   esac
 done
-NAME="Hanger"
-BUNDLE_ID="tech.nakli.Hanger"
-OLD_BUNDLE_ID="app.tendedero.Tendedero"
+NAME="Capline"
+BUNDLE_ID="tech.nakli.Capline"
+ENTITLEMENTS="scripts/Capline.entitlements"
 APP="build/$NAME.app"
 VERSION="1.5.0"
 
@@ -113,10 +113,10 @@ PLIST
 # requires. Without one, sign ad hoc so the app still runs locally.
 IDENTITY="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application/{print $2; exit}')}"
 if [ -n "$IDENTITY" ]; then
-  codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
+  codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS" --sign "$IDENTITY" "$APP"
   echo "Signed with $IDENTITY"
 else
-  codesign --force --deep --sign - "$APP" >/dev/null
+  codesign --force --deep --entitlements "$ENTITLEMENTS" --sign - "$APP" >/dev/null
   echo "Signed ad hoc (no Developer ID found)"
 fi
 echo "Built $APP"
@@ -129,26 +129,15 @@ if [ "$INSTALL" = 1 ]; then
   LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
   # An ID that Launch Services no longer knows is an error here, not "false".
   running() { [ "$(osascript -e "application id \"$1\" is running" 2>/dev/null)" = true ]; }
-  # A copy installed before the bundle ID changed runs under the old one.
   WAS_RUNNING=0
-  for id in "$BUNDLE_ID" "$OLD_BUNDLE_ID"; do
-    if running "$id"; then
-      WAS_RUNNING=1
-      osascript -e "quit app id \"$id\"" >/dev/null || true
-      for _ in 1 2 3 4 5 6 7 8 9 10; do running "$id" || break; sleep 0.5; done
-      if running "$id"; then echo "$NAME ($id) did not quit; not installing" >&2; exit 1; fi
-    fi
-  done
-  # A copy under the old name shares the bundle ID and would compete with it.
-  if [ "$NAME" != Tendedero ] && [ -d /Applications/Tendedero.app ]; then
-    "$LSREGISTER" -u /Applications/Tendedero.app 2>/dev/null || true
-    rm -rf /Applications/Tendedero.app
+  if running "$BUNDLE_ID"; then
+    WAS_RUNNING=1
+    osascript -e "quit app id \"$BUNDLE_ID\"" >/dev/null || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do running "$BUNDLE_ID" || break; sleep 0.5; done
+    if running "$BUNDLE_ID"; then echo "$NAME did not quit; not installing" >&2; exit 1; fi
   fi
-  # Builds from before the rename are left in ./build under the old name.
-  # The copy being replaced may carry the old bundle ID; unregister it so
-  # Launch Services forgets that ID along with it.
-  for stale in "$DEST" "$APP" build/Tendedero.app; do "$LSREGISTER" -u "$stale" 2>/dev/null || true; done
-  rm -rf "$DEST" build/Tendedero.app
+  for stale in "$DEST" "$APP"; do "$LSREGISTER" -u "$stale" 2>/dev/null || true; done
+  rm -rf "$DEST"
   mv "$APP" "$DEST"
   "$LSREGISTER" -f "$DEST"
   mdimport "$DEST" 2>/dev/null || true

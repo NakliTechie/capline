@@ -56,7 +56,7 @@ final class ScreenshotWatcher {
 
     private static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "tif", "tiff", "gif", "webp"]
 
-    static let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
+    static var desktop: URL { FolderAccess.desktop }
 
     /// Watches the folder macOS saves screenshots to, or a given folder.
     /// `anyImage` takes every new image even on the Desktop, for a folder
@@ -83,7 +83,7 @@ final class ScreenshotWatcher {
             var isDir: ObjCBool = false
             if fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue { return url }
         }
-        return fm.homeDirectoryForCurrentUser.appendingPathComponent("Desktop", isDirectory: true)
+        return FolderAccess.realHome.appendingPathComponent("Desktop", isDirectory: true)
     }
 
     /// Anything created after the app launched counts as new, even if it

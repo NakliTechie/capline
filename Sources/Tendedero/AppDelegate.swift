@@ -172,8 +172,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         watcher = ScreenshotWatcher(
             onNew: { [weak self] url in self?.hangCapture(url) },
             onChange: { [weak self] in self?.line.prune() })
-        watcher.start()
-        if Inbox.isEnabled, watcher.folder.standardizedFileURL != ScreenshotWatcher.desktop.standardizedFileURL {
+        // In the sandbox the folder opens only after it was picked once.
+        if FolderAccess.resume(watcher.folder) { watcher.start() } else { askForScreenshotFolder() }
+        if Inbox.isEnabled, watcher.folder.standardizedFileURL != ScreenshotWatcher.desktop.standardizedFileURL,
+           FolderAccess.resume(ScreenshotWatcher.desktop) {
             let safety = ScreenshotWatcher(
                 folder: ScreenshotWatcher.desktop,
                 onNew: { [weak self] url in
@@ -209,7 +211,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let paths = UserDefaults.standard.stringArray(forKey: "extraFolders") ?? []
             return paths.compactMap { path in
                 var isDir: ObjCBool = false
-                guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue else { return nil }
+                guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue,
+                      FolderAccess.resume(URL(fileURLWithPath: path, isDirectory: true)) else { return nil }
                 return URL(fileURLWithPath: path, isDirectory: true)
             }
         }
@@ -226,8 +229,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url, Self.extraFolders.count < Self.maxExtraFolders,
               !Self.extraFolders.contains(where: { $0.standardizedFileURL == url.standardizedFileURL }) else { return }
+        FolderAccess.remember(url)
         Self.extraFolders.append(url)
         startWatcher()
+    }
+
+    /// Asked once a launch, after the inbox offer: with inbox mode on, the
+    /// screenshots go to the app's own folder and nothing needs asking.
+    private var askedForScreenshotFolder = false
+
+    private func askForScreenshotFolder() {
+        guard Inbox.wasOffered, !askedForScreenshotFolder else { return }
+        askedForScreenshotFolder = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.requestScreenshotFolder() }
+    }
+
+    private func requestScreenshotFolder() {
+        let folder = watcher.folder
+        let name = FileManager.default.displayName(atPath: folder.path)
+        let message = String(format: L("Allow access to %@, where macOS saves your screenshots, so they can hang on the line."), name)
+        if FolderAccess.ask(for: folder, message: message) { startWatcher() }
     }
 
     private func setInbox(_ on: Bool) {
@@ -247,7 +268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.addButton(withTitle: L("Not now"))
         if let icon = NSImage(named: "Tendedero") ?? NSApp.applicationIconImage { alert.icon = icon }
         NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn { setInbox(true) }
+        if alert.runModal() == .alertFirstButtonReturn { setInbox(true) } else { startWatcher() }
     }
 
     /// Watching the clipboard is opt in, from the menu bar only.
@@ -866,6 +887,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             for folder in folders {
                 stopMenu.addItem(ClosureMenuItem(FileManager.default.displayName(atPath: folder.path)) { [weak self] in
                     AppDelegate.extraFolders.removeAll { $0.standardizedFileURL == folder.standardizedFileURL }
+                    // The screenshot folder and the Desktop keep their access.
+                    if let self, folder.standardizedFileURL != self.watcher.folder.standardizedFileURL,
+                       folder.standardizedFileURL != ScreenshotWatcher.desktop.standardizedFileURL {
+                        FolderAccess.forget(folder)
+                    }
                     self?.startWatcher()
                 })
             }
@@ -914,6 +940,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         shortcutItem.submenu = shortcuts
         menu.addItem(shortcutItem)
 
+        if !FolderAccess.resume(watcher.folder) {
+            menu.addItem(ClosureMenuItem(L("Allow Access to Screenshots Folder…")) { [weak self] in
+                self?.requestScreenshotFolder()
+            })
+        }
         menu.addItem(ClosureMenuItem(L("Open screenshots folder")) { [weak self] in
             guard let self else { return }
             NSWorkspace.shared.open(self.watcher.folder)
@@ -934,30 +965,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
 
-        // The app never connects to anything, so it cannot tell when a new
-        // version is out. The website can: it is opened with this version
-        // and language, and says whether there is a newer one.
-        menu.addItem(ClosureMenuItem(L("Check for Updates…")) {
-            NSWorkspace.shared.open(AppDelegate.updatesURL)
-        })
-
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(L("Quit Tendedero"), key: "q") {
             NSApp.terminate(nil)
         })
-    }
-
-    /// tendedero.app with the running version, and the menus' language when
-    /// the website has it too, so the page answers in the same words.
-    private static var updatesURL: URL {
-        var components = URLComponents(string: "https://tendedero.app/")!
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        var query = [URLQueryItem(name: "update", value: version)]
-        if let language = Bundle.main.preferredLocalizations.first, ["en", "es", "gl", "fr", "pt-BR", "ja", "ko", "zh-Hans"].contains(language) {
-            query.append(URLQueryItem(name: "lang", value: language))
-        }
-        components.queryItems = query
-        return components.url!
     }
 
     private static func toggleLaunchAtLogin() {
