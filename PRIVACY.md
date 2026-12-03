@@ -27,4 +27,4 @@ them as well.
 
 ## Contact
 
-Open an issue at https://github.com/NakliTechie/tendedero/issues.
+Open an issue at https://github.com/NakliTechie/capline/issues.
