@@ -25,7 +25,7 @@ ENTITLEMENTS="scripts/Capline.entitlements"
 APP="build/$NAME.app"
 VERSION="1.0.0"
 # Raise BUILD for every upload to App Store Connect; it refuses a repeat.
-BUILD="1"
+BUILD="2"
 
 # Builds one architecture and prints the binary's path.
 # The Command Line Tools for macOS 27 ship an SDK whose SwiftUI needs a macro
