@@ -6,8 +6,9 @@
     pick once in an Open panel (the screenshot folder, the Desktop, watched
     folders) stay open across launches (FolderAccess.swift).
   - temporary-exception.shared-preference.read-write for com.apple.screencapture:
-    reading where macOS saves screenshots, and inbox mode, which points that
-    setting at the app's own folder and turns the floating thumbnail off
+    reading where macOS saves screenshots, hiding the floating thumbnail
+    while the app runs so a capture is written at once (Thumbnail.swift), and
+    inbox mode, which points that setting at the app's own folder
     (Inbox.swift). Without it the sandbox gives the app a private, empty copy
     of those settings (probed 2026-11-30). App Review judges this exception.
 -->

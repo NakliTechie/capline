@@ -3,9 +3,9 @@ import Foundation
 /// Inbox mode: Tendedero takes over where screenshots go.
 ///
 /// It changes the macOS screenshot settings in the Options menu of
-/// Cmd+Shift+5: the floating thumbnail is turned off, so the file is written
-/// at once instead of five seconds later, and captures are saved as files in
-/// Tendedero's own folder, so the Desktop only gets what you keep. Saving to
+/// Cmd+Shift+5: captures are saved as files in Tendedero's own folder, so the
+/// Desktop only gets what you keep. The floating thumbnail is hidden whether
+/// or not this mode is on (`Thumbnail`). Saving to
 /// the clipboard or Preview would leave nothing to hang, and a click on the
 /// line copies anyway.
 /// Screen recordings go there too, and hang on the line like screenshots.
@@ -22,7 +22,6 @@ enum Inbox {
     /// macOS 27 keeps screen recordings apart, in "location-screenrecording".
     /// Earlier versions send them wherever "location" points.
     private static let recordingLocationKey = "location-screenrecording" as CFString
-    private static let thumbnailKey = "show-thumbnail" as CFString
     /// Whether a capture is saved as a file or sent to the clipboard, Preview
     /// and so on. macOS 26 and earlier read "target"; macOS 27 has one for
     /// screenshots and one for recordings.
@@ -67,7 +66,6 @@ enum Inbox {
             saved = [:]
             saved["location"] = CFPreferencesCopyAppValue(locationKey, domain) as? String
             saved["locationScreenshot"] = CFPreferencesCopyAppValue(screenshotLocationKey, domain) as? String
-            saved["thumbnail"] = CFPreferencesCopyAppValue(thumbnailKey, domain) as? Bool
         }
         // Recordings and the target came later: settings saved by an earlier
         // version lack them, and the value macOS has now is still the user's own.
@@ -88,7 +86,6 @@ enum Inbox {
         set(targetKey, "file")
         set(screenshotTargetKey, "file")
         set(recordingTargetKey, "file")
-        set(thumbnailKey, false)
     }
 
     static func restore() {
@@ -100,7 +97,6 @@ enum Inbox {
         set(targetKey, saved["target"])
         set(screenshotTargetKey, saved["targetScreenshot"])
         set(recordingTargetKey, saved["targetRecording"])
-        set(thumbnailKey, saved["thumbnail"])
         UserDefaults.standard.removeObject(forKey: savedKey)
     }
 
